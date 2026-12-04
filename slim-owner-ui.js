@@ -14,6 +14,12 @@
     if (el && el.textContent !== String(value)) el.textContent = value;
   }
 
+  function formatVerifiedEur(value) {
+    return typeof value === 'number' && Number.isFinite(value)
+      ? money.format(value)
+      : 'UNGEPRÜFT';
+  }
+
   function installShell() {
     if (document.getElementById('kfSlimOwner')) return;
 
@@ -45,13 +51,25 @@
 
       <main class="py-8 space-y-5">
         <section class="rounded-3xl border border-emerald-500/30 bg-slate-950/70 p-6">
-          <div class="text-[10px] uppercase tracking-[.18em] text-slate-500 font-bold">Einnahmen</div>
-          <div id="slimRevenue" class="mt-3 text-4xl sm:text-5xl font-black tracking-tight text-white">0,00 €</div>
-          <div class="mt-3 text-sm text-slate-500">realisiert</div>
+          <div class="text-[10px] uppercase tracking-[.18em] text-slate-500 font-bold">Fallradar · erfasste EUR-Zahlungen</div>
+          <div id="slimRevenue" class="mt-3 text-4xl sm:text-5xl font-black tracking-tight text-white">UNGEPRÜFT</div>
+          <div class="mt-3 text-sm text-slate-500">Quelle: Fallradar-Zahlungsdatenbank. Keine Summe über alle Verkaufswege.</div>
           <div class="mt-5 pt-4 border-t border-slate-800 flex items-center justify-between text-sm">
-            <span class="text-slate-500">Offen</span>
-            <strong id="slimOpenRevenue" class="text-slate-200">0,00 €</strong>
+            <span class="text-slate-500">Offene Forderungen im Fallradar</span>
+            <strong id="slimOpenRevenue" class="text-slate-200">UNGEPRÜFT</strong>
           </div>
+        </section>
+
+        <section class="rounded-2xl border border-slate-800 bg-slate-950/50 p-5 space-y-3">
+          <h2 class="text-sm font-bold text-white">Verkaufswege und Kosten</h2>
+          <p class="text-sm">Zusatzbudget: 0 €. Bestehende Fixkosten, Gebühren und Auszahlungsabzüge: <strong>UNGEPRÜFT</strong>.</p>
+          <ul class="text-sm space-y-2">
+            <li>Kalender (Stripe), AngebotKlar (Payhip/PayPal), Bücher (KDP): Erlös und Auslieferung nicht automatisch geprüft.</li>
+            <li>Printify Pop-Up: <a class="underline" href="https://eddies-world.printify.me/product/35511737">Shirt</a>,
+              <a class="underline" href="https://eddies-world.printify.me/product/35512324">schwarzer Hoodie</a> und
+              <a class="underline" href="https://eddies-world.printify.me/product/35513751">randloser Sticker</a> live (Stand: 04.12.2026).
+              Sticker: 4,83 USD plus 13,99 USD Versand im geprüften Checkout nach Berlin. Erlös: <strong>UNGEPRÜFT</strong>.</li>
+          </ul>
         </section>
 
         <section id="slimNoAction" class="rounded-2xl border border-slate-800 bg-slate-950/50 p-5">
@@ -97,15 +115,21 @@
 
   async function loadAutopilotStatus() {
     const path = config().autopilotStatusPath || '/v1/autopilot/status';
-    if (!config().apiBaseUrl) throw new Error('NO_API_BASE');
-    const response = await fetch(endpoint(path), {
-      cache: 'no-store',
-      credentials: 'omit',
-      headers: { Accept: 'application/json' }
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || `AUTOPILOT_STATUS_${response.status}`);
-    autopilotStatus = body;
+    try {
+      if (!config().apiBaseUrl) throw new Error('NO_API_BASE');
+      const response = await fetch(endpoint(path), {
+        cache: 'no-store',
+        credentials: 'omit',
+        headers: { Accept: 'application/json' }
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.error || `AUTOPILOT_STATUS_${response.status}`);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('AUTOPILOT_STATUS_INVALID');
+      autopilotStatus = body;
+    } catch (error) {
+      autopilotStatus = null;
+      throw error;
+    }
   }
 
   async function loadOwnerSnapshot() {
@@ -133,7 +157,9 @@
 
   async function refreshAll() {
     try {
-      await Promise.all([loadAutopilotStatus(), loadOwnerSnapshot()]);
+      const results = await Promise.allSettled([loadAutopilotStatus(), loadOwnerSnapshot()]);
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed) throw failed.reason;
       statusError = null;
     } catch (error) {
       statusError = error?.message || 'STATUS_FAILED';
@@ -142,10 +168,8 @@
   }
 
   function render() {
-    const realized = Number(autopilotStatus?.realizedRevenueEur || 0);
-    const open = Number(autopilotStatus?.openAmountEur || 0);
-    text('slimRevenue', money.format(realized));
-    text('slimOpenRevenue', money.format(open));
+    text('slimRevenue', formatVerifiedEur(autopilotStatus?.realizedRevenueEur));
+    text('slimOpenRevenue', formatVerifiedEur(autopilotStatus?.openAmountEur));
 
     const system = document.getElementById('slimSystem');
     const outreachEnabled = autopilotStatus?.outreachEnabled !== false;

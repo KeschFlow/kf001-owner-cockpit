@@ -4,7 +4,7 @@ import vm from 'node:vm';
 const source = fs.readFileSync(new URL('../../../slim-owner-ui.js', import.meta.url), 'utf8');
 
 // Minimal DOM/event boundary; run the actual UI script and its asynchronous fetches.
-export async function loadSlimUi({owner = {noActiveCase: true}, status = {}, assertionError = false} = {}) {
+export async function loadSlimUi({owner = {noActiveCase: true}, status = {}, statusHttp = 200, statusNetworkError = false, assertionError = false} = {}) {
   const elements = new Map();
   class Element {
     constructor(id = '') { this.id = id; this.hidden = false; this.disabled = false; this.textContent = ''; this.listeners = {}; this.children = []; }
@@ -38,7 +38,10 @@ export async function loadSlimUi({owner = {noActiveCase: true}, status = {}, ass
         backendStatus.outreachEnabled = JSON.parse(options.body).outreachEnabled;
         return {ok: true, json: async () => ({})};
       }
-      if (url.endsWith('/status')) return {ok: true, json: async () => ({...backendStatus})};
+      if (url.endsWith('/status')) {
+        if (statusNetworkError) throw Error('OFFLINE');
+        return {ok: statusHttp === 200, status: statusHttp, json: async () => ({...backendStatus})};
+      }
       return owner.noActiveCase
         ? {ok: false, status: 404, json: async () => ({error: 'NO_ACTIVE_CASE'})}
         : {ok: true, status: 200, json: async () => ({...owner})};
