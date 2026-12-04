@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kf001-owner-cockpit-v18-revenue-only-root';
+const CACHE_NAME = 'kf001-owner-cockpit-v19-revenue-evidence';
 const APP_SHELL = [
   './',
   './index.html',
